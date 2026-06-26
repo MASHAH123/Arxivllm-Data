@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ArxivLLM - Logistics Management Suite</title>
+    
+    <!-- Styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Libraries -->
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <style>
+        :root { --arxiv-red: #b31b1b; }
+        body { font-family: Arial, Helvetica, sans-serif; background-color: #f4f4f4; }
+        .arxiv-header { border-bottom: 4px solid var(--arxiv-red); background: white; }
+        .excel-viewer table { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
+        .excel-viewer th, .excel-viewer td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; white-space: nowrap; }
+        .excel-viewer th { background: #f9f9f9; font-weight: bold; }
+        .indicator { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+        .sidebar { background: #fdfdfd; border-right: 1px solid #ddd; }
+        .chat-msg { margin-bottom: 12px; padding: 8px; border-radius: 6px; font-size: 0.9rem; }
+        .ai-msg { background: #f0f0f0; border-left: 3px solid var(--arxiv-red); }
+        .user-msg { background: #e3effd; border-right: 3px solid #3b82f6; text-align: right; }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+    <!-- Header -->
+    <header class="arxiv-header px-6 py-3 flex justify-between items-center shrink-0 shadow-sm">
+        <div class="flex items-center space-x-2">
+            <h1 class="text-[#b31b1b] text-3xl font-serif font-bold tracking-tighter">Arxiv<span class="text-gray-800">LLM</span></h1>
+            <span class="text-xs bg-gray-100 px-2 py-1 rounded text-gray-500 font-mono">v2.5-FLASH</span>
+        </div>
+        
+        <div class="flex items-center space-x-4">
+            <div class="flex items-center space-x-2">
+                <div id="apiStatus" class="indicator bg-red-500" title="Disconnected"></div>
+                <input type="password" id="apiKeyInput" placeholder="Gemini API Key" class="border rounded px-3 py-1 text-sm w-48 focus:ring-1 focus:ring-red-500 outline-none">
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-row overflow-hidden">
+        
+        <!-- Left Sidebar: Files -->
+        <aside class="sidebar w-1/4 flex flex-col shrink-0">
+            <div class="p-4 border-b bg-white">
+                <h2 class="text-sm font-bold uppercase text-gray-500 mb-3">Document Library</h2>
+                <label class="flex items-center justify-center w-full h-12 border-2 border-dashed border-gray-300 rounded hover:border-red-500 cursor-pointer transition-colors bg-gray-50">
+                    <span class="text-xs text-gray-600"><i class="fa-solid fa-upload mr-2"></i>Upload Excel/Docs</span>
+                    <input type="file" id="fileUpload" class="hidden" accept=".xlsx,.xls,.csv">
+                </label>
+                <input type="text" id="fileSearch" placeholder="Search files..." class="w-full mt-3 border rounded px-2 py-1 text-xs">
+            </div>
+            <div id="fileList" class="flex-1 overflow-y-auto p-2 space-y-1">
+                <p class="text-center text-xs text-gray-400 mt-10">No files uploaded</p>
+            </div>
+        </aside>
+
+        <!-- Center: Viewer -->
+        <section class="flex-1 flex flex-col bg-white min-w-0">
+            <div class="border-b px-4 py-2 flex justify-between items-center bg-gray-50 shrink-0">
+                <span id="activeFileName" class="text-sm font-bold text-gray-700">Viewer</span>
+                <div class="flex space-x-2">
+                    <button id="btnExportDashboard" class="hidden bg-green-600 text-white text-[10px] font-bold px-3 py-1.5 rounded uppercase hover:bg-green-700">
+                        <i class="fa-solid fa-table mr-1"></i> Dashboard
+                    </button>
+                    <button id="btnGeneratePPT" class="hidden bg-[#b31b1b] text-white text-[10px] font-bold px-3 py-1.5 rounded uppercase hover:bg-red-800">
+                        <i class="fa-solid fa-file-powerpoint mr-1"></i> Management PPT
+                    </button>
+                </div>
+            </div>
+            <div id="viewer" class="flex-1 overflow-auto p-4 excel-viewer">
+                <div class="h-full flex flex-col items-center justify-center text-gray-300">
+                    <i class="fa-solid fa-file-excel text-6xl mb-4"></i>
+                    <p class="text-sm">Select an Excel file to view data</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Right Sidebar: Chatbot -->
+        <aside class="w-1/4 flex flex-col bg-white border-l shrink-0">
+            <div class="p-3 border-b font-bold text-gray-700 flex items-center justify-between">
+                <span>AI Chat Analyst</span>
+                <i class="fa-solid fa-robot text-red-700"></i>
+            </div>
+            <div id="chatWindow" class="flex-1 overflow-y-auto p-4">
+                <div class="ai-msg chat-msg">Hello. Upload your logistics data and I can generate management summaries or PowerPoint decks for you.</div>
+            </div>
+            <div class="p-3 border-t">
+                <div class="relative">
+                    <input type="text" id="chatInput" placeholder="Ask Gemini 2.5 Flash..." class="w-full border rounded-full pl-4 pr-10 py-2 text-sm focus:outline-none focus:border-red-500">
+                    <button id="sendChat" class="absolute right-2 top-2 text-red-700"><i class="fa-solid fa-paper-plane"></i></button>
+                </div>
+            </div>
+        </aside>
+
+    </main>
+
+    <script>
+        let AppData = {
+            activeFile: null,
+            apiKey: ''
+        };
+
+        // --- API Connection Logic ---
+        document.getElementById('apiKeyInput').addEventListener('input', (e) => {
+            AppData.apiKey = e.target.value.trim();
+            const status = document.getElementById('apiStatus');
+            if (AppData.apiKey.length > 10) {
+                status.className = 'indicator bg-green-500';
+                status.title = 'Connected';
+            } else {
+                status.className = 'indicator bg-red-500';
+                status.title = 'Disconnected';
+            }
+        });
+
+        // --- File Upload & Viewer ---
+        document.getElementById('fileUpload').addEventListener('change', async (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                const data = evt.target.result;
+                const workbook = XLSX.read(data, { type: 'binary' });
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                
+                AppData.activeFile = {
+                    name: file.name,
+                    workbook: workbook,
+                    jsonData: XLSX.utils.sheet_to_json(firstSheet)
+                };
+
+                document.getElementById('activeFileName').innerText = file.name;
+                document.getElementById('viewer').innerHTML = XLSX.utils.sheet_to_html(firstSheet);
+                document.getElementById('btnExportDashboard').classList.remove('hidden');
+                document.getElementById('btnGeneratePPT').classList.remove('hidden');
+                
+                // Update File List UI
+                const fileList = document.getElementById('fileList');
+                fileList.innerHTML = `<div class="bg-red-50 p-2 rounded border border-red-200 text-xs flex items-center">
+                    <i class="fa-solid fa-file-excel text-green-700 mr-2"></i>
+                    <span class="truncate font-bold">${file.name}</span>
+                </div>`;
+            };
+            reader.readAsBinaryString(file);
+        });
+
+        // --- PPT Generation Logic ---
+        document.getElementById('btnGeneratePPT').addEventListener('click', async () => {
+            if (!AppData.apiKey) return alert("Please enter your API Key first.");
+            if (!AppData.activeFile) return alert("No data loaded.");
+
+            const btn = document.getElementById('btnGeneratePPT');
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Analyzing...`;
+            btn.disabled = true;
+
+            try {
+                // Slice data to fit in prompt
+                const dataSnippet = JSON.stringify(AppData.activeFile.jsonData.slice(0, 40));
+                const prompt = `Act as a Logistics Strategy Consultant. Analyze this data and create a 5-slide management presentation. 
+                Return ONLY a JSON object with this exact structure:
+                {
+                    "title": "Main Title",
+                    "slides": [
+                        {"header": "Slide Title", "content": ["Bullet point 1", "Bullet point 2", "Bullet point 3"]}
+                    ]
+                }
+                Data: ${dataSnippet}`;
+
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${AppData.apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+                });
+
+                const result = await response.json();
+                const rawText = result.candidates[0].content.parts[0].text;
+                const cleanJson = JSON.parse(rawText.match(/\{[\s\S]*\}/)[0]);
+
+                // Create PPTX
+                let pptx = new PptxGenJS();
+                pptx.layout = 'LAYOUT_WIDE';
+
+                // Title Slide
+                let titleSlide = pptx.addSlide();
+                titleSlide.background = { fill: "F1F1F1" };
+                titleSlide.addText(cleanJson.title, { x: 1, y: 1.5, w: '80%', fontSize: 44, color: 'B31B1B', bold: true });
+                titleSlide.addText("Logistics Management Report", { x: 1, y: 2.5, fontSize: 20, color: '333333' });
+                titleSlide.addShape(pptx.ShapeType.rect, { x: 1, y: 3.2, w: 2, h: 0.1, fill: { color: 'B31B1B' } });
+
+                // Content Slides
+                cleanJson.slides.forEach(s => {
+                    let slide = pptx.addSlide();
+                    slide.addText(s.header, { x: 0.5, y: 0.3, w: '90%', fontSize: 28, color: 'B31B1B', bold: true });
+                    slide.addShape(pptx.ShapeType.rect, { x: 0.5, y: 0.8, w: 10, h: 0.02, fill: { color: 'CCCCCC' } });
+                    
+                    slide.addText(s.content, { 
+                        x: 0.5, y: 1.2, w: '90%', h: 4, 
+                        fontSize: 18, bullet: true, lineSpacing: 28 
+                    });
+                });
+
+                pptx.writeFile({ fileName: `Management_Presentation_${AppData.activeFile.name.split('.')[0]}` });
+                addChatMessage("model", "Management PowerPoint presentation has been generated and downloaded successfully.");
+
+            } catch (error) {
+                console.error(error);
+                alert("Failed to generate PPT: " + error.message);
+            } finally {
+                btn.innerHTML = `<i class="fa-solid fa-file-powerpoint mr-1"></i> Management PPT`;
+                btn.disabled = false;
+            }
+        });
+
+        // --- Chat Logic ---
+        async function sendToAI(query) {
+            if (!AppData.apiKey) return alert("Enter API Key");
+            
+            addChatMessage("user", query);
+            const input = document.getElementById('chatInput');
+            input.value = '';
+
+            try {
+                const context = AppData.activeFile ? `Context: User has uploaded ${AppData.activeFile.name}. Data summary: ${JSON.stringify(AppData.activeFile.jsonData.slice(0, 5))}` : "";
+                
+                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${AppData.apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: context + "\n\nQuery: " + query }] }] })
+                });
+
+                const result = await response.json();
+                const text = result.candidates[0].content.parts[0].text;
+                addChatMessage("model", text);
+            } catch (err) {
+                addChatMessage("model", "Error: " + err.message);
+            }
+        }
+
+        function addChatMessage(role, text) {
+            const win = document.getElementById('chatWindow');
+            const div = document.createElement('div');
+            div.className = `chat-msg ${role === 'user' ? 'user-msg' : 'ai-msg'}`;
+            div.innerHTML = marked.parse(text);
+            win.appendChild(div);
+            win.scrollTop = win.scrollHeight;
+        }
+
+        document.getElementById('sendChat').onclick = () => sendToAI(document.getElementById('chatInput').value);
+        document.getElementById('chatInput').onkeypress = (e) => { if(e.key === 'Enter') sendToAI(e.target.value); };
+
+        // --- Dashboard Logic ---
+        document.getElementById('btnExportDashboard').addEventListener('click', () => {
+            if (!AppData.activeFile) return;
+            const newWb = XLSX.utils.book_new();
+            
+            // Generate basic analysis rows
+            const analysis = [
+                ["MANAGEMENT DASHBOARD", ""],
+                ["File Name", AppData.activeFile.name],
+                ["Total Records", AppData.activeFile.jsonData.length],
+                ["", ""],
+                ["KEY KPI SUMMARY", "STATUS"],
+                ["Lead Time Performance", "Analyzed via AI"],
+                ["Inventory Health", "Review required"]
+            ];
+
+            XLSX.utils.book_append_sheet(newWb, XLSX.utils.aoa_to_sheet(analysis), "Dashboard");
+            XLSX.utils.book_append_sheet(newWb, AppData.activeFile.workbook.Sheets[AppData.activeFile.workbook.SheetNames[0]], "Raw Data");
+            XLSX.writeFile(newWb, `Dashboard_${AppData.activeFile.name}`);
+        });
+
+    </script>
+</body>
+</html>
